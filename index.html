@@ -72,7 +72,7 @@ const parse=s=>Number(s.replace(/\s/g,'').replace(',','.'));
 const fmt=n=>Math.round(n).toLocaleString('ru-RU');
 const money=n=>fmt(n)+' ₽';
 const formulaDefaults={
-china:{conversion:2,threshold:99990,expensesLow:12500,expensesHigh:13000,shippingLow:233000,shippingHigh:270000,carrier:190000},
+china:{conversion:2,threshold:99990,expensesLow:12500,expensesHigh:13000,shippingLow:223000,shippingHigh:270000,carrier:190000},
 japan:{japanStandard:140000,japanSanction:250000,imperialTax:10,chinaExpense:2500,russiaExpense:100000,freightStandard:600,freightCar:2500,freightTruck:3500,carrier:190000},
 korea:{expenses:3650000,shipping:160000,carrier:190000}};
 const formulaOptions={
@@ -91,6 +91,10 @@ localStorage.setItem(settingsKey,JSON.stringify(settings));localStorage.setItem(
 try{if(!localStorage.getItem('van-auto-car-label-v1')){
 for(const country of Object.keys(config)){const l=settings[country]?.labels;if(l&&l.car==='Цена автомобиля')l.car='Стоимость автомобиля';}
 localStorage.setItem(settingsKey,JSON.stringify(settings));localStorage.setItem('van-auto-car-label-v1','1');
+}}catch(e){}
+try{if(!localStorage.getItem('van-auto-china-shipping-v1')){
+const n=settings.china?.numbers;if(n&&n.shippingLow===233000)n.shippingLow=223000;
+localStorage.setItem(settingsKey,JSON.stringify(settings));localStorage.setItem('van-auto-china-shipping-v1','1');
 }}catch(e){}
 function getSettings(country){
 const labels=labelDefaults(country),numbers={...formulaDefaults[country]},stored=settings[country]||{};
