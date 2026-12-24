@@ -32,12 +32,26 @@ jobs:
             https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
             -o /tmp/russian-sub.crt
 
-          openssl x509 -in /tmp/russian-root.crt -noout -subject -issuer
-          openssl x509 -in /tmp/russian-sub.crt -noout -subject -issuer
+          openssl x509 -in /tmp/russian-root.crt \
+            -out /tmp/root.pem -outform PEM
 
-          cat /etc/ssl/certs/ca-certificates.crt \
-            /tmp/russian-root.crt \
-            /tmp/russian-sub.crt > /tmp/vtb-ca.pem
+          openssl x509 -in /tmp/russian-sub.crt \
+            -out /tmp/sub.pem -outform PEM
+
+          {
+            cat /etc/ssl/certs/ca-certificates.crt
+            printf '\n'
+            cat /tmp/root.pem
+            printf '\n'
+            cat /tmp/sub.pem
+            printf '\n'
+          } > /tmp/vtb-ca.pem
+
+          openssl crl2pkcs7 -nocrl \
+            -certfile /tmp/vtb-ca.pem \
+            -out /tmp/vtb-ca.p7b
+
+          echo "Certificate bundle prepared"
 
       - name: Fetch and validate VTB quote
         run: |
@@ -53,6 +67,7 @@ jobs:
           from pathlib import Path
 
           d = json.loads(Path('/tmp/vtb.json').read_text())
+
           assert d['category']['id'] == 10
 
           rows = [
@@ -63,6 +78,7 @@ jobs:
           ]
 
           assert len(rows) == 1
+
           r = rows[0]
 
           assert r['scale'] == 1
@@ -91,12 +107,19 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
           git add rates.json
-          if git diff --cached --quiet; then exit 0; fi
+
+          if git diff --cached --quiet; then
+            echo "Rate has not changed"
+            exit 0
+          fi
+
           git commit -m 'Update VTB CNY rate'
           git push
 
       - name: Request Pages rebuild
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"
