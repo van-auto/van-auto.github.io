@@ -4,7 +4,7 @@ name: Update VTB rates
 on:
   workflow_dispatch:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '0,30 * * * *'
 
 permissions:
   contents: write
@@ -24,34 +24,27 @@ jobs:
 
       - name: Prepare VTB certificates
         run: |
-          curl -fsSL --retry 2 --max-time 30 \
-            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
-            -o /tmp/russian-root.crt
+          for type in Root Sub; do
+            file="Russian_Trusted_${type}_CA.cer"
 
-          curl -fsSL --retry 2 --max-time 30 \
-            https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
-            -o /tmp/russian-sub.crt
+            if ! openssl x509 -inform DER \
+              -in "$file" \
+              -out "/tmp/${type}.pem"; then
 
-          openssl x509 -in /tmp/russian-root.crt \
-            -out /tmp/root.pem -outform PEM
+              openssl x509 -inform PEM \
+                -in "$file" \
+                -out "/tmp/${type}.pem"
+            fi
+          done
 
-          openssl x509 -in /tmp/russian-sub.crt \
-            -out /tmp/sub.pem -outform PEM
+          openssl verify \
+            -CAfile /tmp/Root.pem \
+            /tmp/Sub.pem
 
-          {
-            cat /etc/ssl/certs/ca-certificates.crt
-            printf '\n'
-            cat /tmp/root.pem
-            printf '\n'
-            cat /tmp/sub.pem
-            printf '\n'
-          } > /tmp/vtb-ca.pem
+          cat /tmp/Root.pem /tmp/Sub.pem \
+            > /tmp/vtb-ca.pem
 
-          openssl crl2pkcs7 -nocrl \
-            -certfile /tmp/vtb-ca.pem \
-            -out /tmp/vtb-ca.p7b
-
-          echo "Certificate bundle prepared"
+          echo "Certificates prepared successfully"
 
       - name: Fetch and validate VTB quote
         run: |
@@ -59,14 +52,16 @@ jobs:
             --cacert /tmp/vtb-ca.pem \
             --max-time 30 --retry 2 \
             -H 'Accept: application/json' \
-            'https://www.vtb.ru/api/currencyrates/table/optimized?category=7&type=1&handbook=9234' \
+            'https://www.vtb.ru/api/currencyrates/table/optimized?category=10&type=1&handbook=9234' \
             -o /tmp/vtb.json
 
           python - <<'PY'
           import json, math, datetime
           from pathlib import Path
 
-          d = json.loads(Path('/tmp/vtb.json').read_text())
+          d = json.loads(
+              Path('/tmp/vtb.json').read_text()
+          )
 
           assert d['category']['id'] == 10
 
@@ -97,7 +92,11 @@ jobs:
           d['rates'] = rows
 
           p.write_text(
-              json.dumps(d, ensure_ascii=False, indent=2) + '\n'
+              json.dumps(
+                  d,
+                  ensure_ascii=False,
+                  indent=2
+              ) + '\n'
           )
 
           print('VTB:', r['offer'], d['dateFrom'])
