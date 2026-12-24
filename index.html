@@ -178,7 +178,7 @@ try{const stored=JSON.parse(localStorage.getItem(rateModeKey)||'{}');modes=store
 try{if(!localStorage.getItem('van-auto-cbr-restored')){modes.chinaCny=true;localStorage.setItem('van-auto-cbr-restored','1');saveRateMode();}}catch(e){}
 let vtbSelected=true,vtbQuote=null,vtbMessage='',vtbRequest=0;
 function parseVtb(d){if(d.source!=='VELAUTO'||d.bank!=='VTB'||d.currency!=='CNY'||d.type!=='sell'||typeof d.rate!=='number'||!Number.isFinite(d.rate)||d.rate<=0||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+03:00$/.test(d.dateFrom)||!Number.isFinite(Date.parse(d.dateFrom))||Date.parse(d.dateFrom)>Date.now()+60000)throw Error('Invalid VTB quote');return d;}
-try{const v=JSON.parse(localStorage.getItem('van-auto-velauto-v1')||'{}');if(v.quote)vtbQuote=parseVtb(v.quote);}catch(e){}
+try{const v=JSON.parse(localStorage.getItem('van-auto-velauto-v1')||'{}');if(typeof v.selected==='boolean')vtbSelected=v.selected;if(v.quote)vtbQuote=parseVtb(v.quote);}catch(e){}
 function saveVtb(){try{localStorage.setItem('van-auto-velauto-v1',JSON.stringify({selected:vtbSelected,quote:vtbQuote}));}catch(e){}}
 async function refreshVtb(){const id=++vtbRequest;let ok=false;try{const q=parseVtb(JSON.parse(new TextDecoder().decode(await fetchWithTimeout('./rates.json',8000))));if(!vtbQuote||Date.parse(q.dateFrom)>=Date.parse(vtbQuote.dateFrom)){vtbQuote=q;ok=true;saveVtb();}}catch(e){}if(id!==vtbRequest||active!=='china'||!vtbSelected)return;if(vtbQuote){$('rate').value=String(vtbQuote.rate).replace('.',',');vtbMessage='ВТБ: курс от '+vtbQuote.dateFrom.slice(0,19).replace('T',' ')+' МСК'+(!ok?' · не удалось обновить':Date.now()-Date.parse(vtbQuote.dateFrom)>3*3600000?' · котировка старше 3 ч':'');}else{vtbMessage='ВТБ: курс недоступен — введите вручную';$('rate').value='';}renderRateMode();update();}
 function saveRateMode(){try{localStorage.setItem(rateModeKey,JSON.stringify({modes,quotes}));}catch(e){}}
@@ -190,7 +190,7 @@ function renderRateMode(){
 $('rateAuto').hidden=active==='china';$('rateSource').hidden=true;$('vtbAuto').textContent=vtbSelected?'Курс ВТБ':'Включить ВТБ';$('vtbAuto').hidden=active!=='china';$('vtbAuto').setAttribute('aria-pressed',String(active==='china'&&vtbSelected));
 $('usdSource').hidden=true;$('cnySource').hidden=true;
 for(const a of displayedSpecs()){const enabled=modes[a.id]!==false&&!(a.id==='chinaCny'&&vtbSelected),button=$(a.button),el=$(a.status);button.setAttribute('aria-pressed',String(enabled));button.textContent=enabled?'Курс ЦБ':'Включить ЦБ';button.title=enabled?'Перейти на ручной курс':'Включить автоматический курс ЦБ';el.classList.toggle('warning',enabled&&!!messages[a.id]?.warning);el.hidden=!(enabled&&messages[a.id]?.warning);el.textContent=el.hidden?'':((a.field==='usd'?'USD: ':a.field==='cny'?'CNY: ':'')+(messages[a.id]?.text||''));const q=quotes[a.code];if(enabled&&q)button.title+=' · '+q.source+' на '+dateLabel(q.date);}
-if(active==='china'&&vtbSelected){$('rateSource').hidden=false;$('rateSource').classList.remove('warning');$('rateSource').textContent=vtbMessage||'ВТБ: получаем курс…';}
+$('vtbAuto').title=vtbSelected?(vtbMessage||(vtbQuote?'ВТБ: курс от '+vtbQuote.dateFrom.slice(0,19).replace('T',' ')+' МСК':'ВТБ: получаем курс…')):'Включить автоматический курс ВТБ';
 }
 function validQuote(q,today){if(!Number.isFinite(q.rate)||q.rate<=0||!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||q.date>today)throw Error('invalid quote');return q;}
 function parseOfficial(xml,today){const doc=new DOMParser().parseFromString(xml,'application/xml');const raw=doc.documentElement?.getAttribute('Date');if(!raw||!/^\d{2}\.\d{2}\.\d{4}$/.test(raw))throw Error('date');const date=raw.split('.').reverse().join('-');const result={};for(const code of fxCodes){const row=Array.from(doc.querySelectorAll('Valute')).find(el=>el.querySelector('CharCode')?.textContent===code);const rate=parse(row?.querySelector('Value')?.textContent||'')/parse(row?.querySelector('Nominal')?.textContent||'');result[code]=validQuote({rate,date,source:'ЦБ РФ'},today);}return result;}
@@ -209,7 +209,7 @@ for(const a of enabled){if(active!==a.country||modes[a.id]===false||!displayedSp
 renderRateMode();update();
 }
 for(const buttonId of new Set(autoSpecs.map(a=>a.button)))$(buttonId).addEventListener('click',()=>{const a=displayedSpecs().find(x=>x.button===buttonId);if(!a)return;modes[a.id]=modes[a.id]===false;saveRateMode();renderRateMode();if(modes[a.id])refreshRates();});
-$('vtbAuto').addEventListener('click',()=>{vtbSelected=true;modes.chinaCny=false;saveVtb();saveRateMode();++requestId;renderRateMode();refreshVtb();});
+$('vtbAuto').addEventListener('click',()=>{vtbSelected=!vtbSelected;modes.chinaCny=false;saveVtb();saveRateMode();++requestId;++vtbRequest;renderRateMode();update();if(vtbSelected)refreshVtb();});
 setInterval(()=>{refreshRates();},60*1000);
 selectCountry(active);
 </script></body></html>
