@@ -1,39 +1,92 @@
+
 name: Update VTB rates
+
 on:
   workflow_dispatch:
   schedule:
     - cron: '*/5 * * * *'
+
 permissions:
   contents: write
   pages: write
+
 concurrency:
   group: vtb-rates
   cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: Prepare VTB certificates
+        run: |
+          curl -fsSL --retry 2 --max-time 30 \
+            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+            -o /tmp/russian-root.crt
+
+          curl -fsSL --retry 2 --max-time 30 \
+            https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
+            -o /tmp/russian-sub.crt
+
+          openssl x509 -in /tmp/russian-root.crt -noout -subject -issuer
+          openssl x509 -in /tmp/russian-sub.crt -noout -subject -issuer
+
+          cat /etc/ssl/certs/ca-certificates.crt \
+            /tmp/russian-root.crt \
+            /tmp/russian-sub.crt > /tmp/vtb-ca.pem
+
       - name: Fetch and validate VTB quote
         run: |
-          curl --fail --silent --show-error --location --max-time 30 --retry 2 -H 'Accept: application/json' 'https://www.vtb.ru/api/currencyrates/table/optimized?category=7&type=1&handbook=9234' -o /tmp/vtb.json
+          curl --fail --silent --show-error \
+            --cacert /tmp/vtb-ca.pem \
+            --max-time 30 --retry 2 \
+            -H 'Accept: application/json' \
+            'https://www.vtb.ru/api/currencyrates/table/optimized?category=7&type=1&handbook=9234' \
+            -o /tmp/vtb.json
+
           python - <<'PY'
           import json, math, datetime
           from pathlib import Path
-          d=json.loads(Path('/tmp/vtb.json').read_text())
-          assert d['category']['id']==10
-          rows=[r for r in d['rates'] if r['currency1']['code']=='CNY' and r['currency2']['code']=='RUB' and r['tooltip']=='до 500000.00']
-          assert len(rows)==1
-          r=rows[0]; assert r['scale']==1 and math.isfinite(r['offer']) and r['offer']>0
+
+          d = json.loads(Path('/tmp/vtb.json').read_text())
+          assert d['category']['id'] == 10
+
+          rows = [
+              r for r in d['rates']
+              if r['currency1']['code'] == 'CNY'
+              and r['currency2']['code'] == 'RUB'
+              and r['tooltip'] == 'до 500000.00'
+          ]
+
+          assert len(rows) == 1
+          r = rows[0]
+
+          assert r['scale'] == 1
+          assert math.isfinite(r['offer'])
+          assert r['offer'] > 0
+
           datetime.datetime.fromisoformat(d['dateFrom'])
-          p=Path('rates.json')
+
+          p = Path('rates.json')
+
           if p.exists():
-              assert d['dateFrom']>=json.loads(p.read_text())['dateFrom'], 'Older quote'
-          d['rates']=rows
-          p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
-          print('VTB:',r['offer'],d['dateFrom'])
+              assert d['dateFrom'] >= json.loads(
+                  p.read_text()
+              )['dateFrom'], 'Older quote'
+
+          d['rates'] = rows
+
+          p.write_text(
+              json.dumps(d, ensure_ascii=False, indent=2) + '\n'
+          )
+
+          print('VTB:', r['offer'], d['dateFrom'])
           PY
+
       - name: Commit changed quote
         run: |
           git config user.name 'github-actions[bot]'
@@ -42,6 +95,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'Update VTB CNY rate'
           git push
+
       - name: Request Pages rebuild
         env:
           GH_TOKEN: ${{ github.token }}
