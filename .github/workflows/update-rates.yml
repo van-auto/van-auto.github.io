@@ -1,0 +1,149 @@
+
+name: Update VTB rates
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0,30 * * * *'
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: vtb-rates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Get VTB rate from VELAUTO
+        run: |
+          python - <<'PY'
+          import requests
+          import re
+          import json
+          from bs4 import BeautifulSoup
+          from decimal import Decimal
+          from datetime import datetime, timezone, timedelta
+          from pathlib import Path
+
+          url = "https://velauto.ru/kursy"
+
+          response = requests.get(url, timeout=30)
+          response.raise_for_status()
+
+          soup = BeautifulSoup(response.text, "html.parser")
+
+          rows = []
+
+          for tr in soup.select("tr"):
+              cells = [
+                  td.get_text(" ", strip=True)
+                  for td in tr.select("td")
+              ]
+
+              if len(cells) < 5:
+                  continue
+
+              source = " ".join(cells[4:])
+
+              if (
+                  "CNY" in cells[0]
+                  and "ВТБ Онлайн" in source
+                  and "без подписок" in source.lower()
+                  and "продажа" in source.lower()
+                  and re.search(r"до\s+500\s*000", source)
+              ):
+                  rows.append(cells)
+
+          if len(rows) != 1:
+              raise RuntimeError("VTB CNY row not found or ambiguous")
+
+          cells = rows[0]
+
+          value = re.sub(r"\s+", "", cells[2])
+          value = value.replace("₽", "").replace(",", ".")
+
+          rate = Decimal(value) / Decimal("100")
+
+          if not rate.is_finite() or rate <= 0:
+              raise RuntimeError("Invalid exchange rate")
+
+          source = " ".join(cells[4:])
+
+          match = re.search(
+              r"(\d{1,2}:\d{2})\s+(\d{2}\.\d{2}\.\d{4})",
+              source
+          )
+
+          if not match:
+              raise RuntimeError("Bank quote date not found")
+
+          msk = timezone(timedelta(hours=3))
+
+          quote_date = datetime.strptime(
+              match.group(2) + " " + match.group(1),
+              "%d.%m.%Y %H:%M"
+          ).replace(tzinfo=msk)
+
+          data = {
+              "source": "VELAUTO",
+              "bank": "VTB",
+              "currency": "CNY",
+              "type": "sell",
+              "rate": float(rate),
+              "dateFrom": quote_date.isoformat()
+          }
+
+          path = Path("rates.json")
+
+          if path.exists():
+              old = json.loads(path.read_text())
+              old_date = datetime.fromisoformat(old["dateFrom"])
+
+              if quote_date < old_date:
+                  raise RuntimeError("Older bank quote")
+
+          path.write_text(
+              json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8"
+          )
+
+          print("VTB CNY rate:", rate)
+          print("Bank quote:", quote_date.isoformat())
+          print(json.dumps(data, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Save updated rate
+        id: save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add rates.json
+
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Rate has not changed"
+            exit 0
+          fi
+
+          git commit -m "Update VTB CNY rate"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild GitHub Pages
+        if: steps.save.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"
