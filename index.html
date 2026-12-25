@@ -212,6 +212,13 @@ renderRateMode();update();
 }
 for(const buttonId of new Set(autoSpecs.map(a=>a.button)))$(buttonId).addEventListener('click',()=>{const a=displayedSpecs().find(x=>x.button===buttonId);if(!a)return;modes[a.id]=modes[a.id]===false;saveRateMode();renderRateMode();if(modes[a.id])refreshRates();});
 $('vtbAuto').addEventListener('click',()=>{vtbSelected=!vtbSelected;modes.chinaCny=false;saveVtb();saveRateMode();++requestId;++vtbRequest;renderRateMode();update();if(vtbSelected)refreshVtb();});
-setInterval(()=>{refreshRates();},15*60*1000);
+// Refresh at fixed quarter-hour boundaries (MSK: :00, :15, :30, :45).
+const quarterHourMs=15*60*1000;
+function scheduleQuarterHourRefresh(){
+  const now=Date.now();
+  const next=(Math.floor(now/quarterHourMs)+1)*quarterHourMs;
+  setTimeout(()=>{scheduleQuarterHourRefresh();refreshRates();},next-now);
+}
+scheduleQuarterHourRefresh();
 selectCountry(active);
 </script></body></html>
