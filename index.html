@@ -89,11 +89,11 @@ const parse=s=>Number(s.replace(/\s/g,'').replace(',','.'));
 const fmt=n=>Math.round(n).toLocaleString('ru-RU');
 const money=n=>fmt(n)+' ₽';
 const formulaDefaults={
-china:{threshold:99990,expensesLow:12500,expensesHigh:13000,shippingLow:223000,shippingHigh:270000,carrier:190000},
+china:{conversion:2,threshold:99990,expensesLow:12500,expensesHigh:13000,shippingLow:223000,shippingHigh:270000,carrier:190000},
 japan:{japanStandard:140000,japanSanction:250000,imperialTax:10,chinaExpense:2500,russiaExpense:100000,freightStandard:600,freightCar:2500,freightTruck:3500,carrier:190000},
 korea:{expenses:3650000,shipping:160000,carrier:190000}};
 const formulaOptions={
-china:[['threshold','Граница стоимости авто','¥'],['expensesLow','Расход по Китаю для авто < 100 000 ¥',''],['expensesHigh','Расход по Китаю для авто > 100 000 ¥',''],['shippingLow','Расход по РФ для авто < 100 000 ¥',''],['shippingHigh','Расход по РФ для авто > 100 000 ¥',''],['carrier','Автовоз','₽']],
+china:[['conversion','Конвертация','%'],['threshold','Граница стоимости авто','¥'],['expensesLow','Расход по Китаю для авто < 100 000 ¥',''],['expensesHigh','Расход по Китаю для авто > 100 000 ¥',''],['shippingLow','Расход по РФ для авто < 100 000 ¥',''],['shippingHigh','Расход по РФ для авто > 100 000 ¥',''],['carrier','Автовоз','₽']],
 japan:[['japanStandard','Расход Япония (не санкция)','¥'],['japanSanction','Расход Япония (санкция)','¥'],['imperialTax','Имперский налог от цены авто','%'],['chinaExpense','Расход Китай (санкция)','CNY'],['russiaExpense','Расходы в РФ','₽'],['freightStandard','Фрахт (не санкция)','$'],['freightCar','Фрахт (санкция, легковой)','$'],['freightTruck','Фрахт (санкция, грузовой)','$'],['carrier','Автовоз','₽']],
 korea:[['expenses','Расходы в Корее','₩'],['shipping','Расходы в РФ','₽'],['carrier','Автовоз','₽']]};
 function labelDefaults(country){return {rate:config[country].rateLabel,car:'Стоимость автомобиля',customs:'Таможенные платежи',fee:'Интерес',carrier:'Автовоз',sanction:'Санкция',vehicle:'Авто',expenses:config[country].expense,shipping:country==='japan'?'Фрахт':'Расходы в РФ',duty:'Таможня',total:'Итоговая стоимость',...(country==='japan'?{usd:'Курс доллара',cny:'Курс юаня',type:'Тип автомобиля',imperialTax:'Имперский налог',chinaExpense:'Расходы в Китае',russiaExpense:'Расходы в РФ'}:{})};}
@@ -120,7 +120,7 @@ return {labels,numbers};
 }
 function calc(country,r,c,d,f,s,a,p=formulaDefaults[country],usd=83.2114,cny=12.3718,vehicleType='car'){
 let vehicle,expenses,shipping,sanctionCost=0,chinaExpense=0,russiaExpense=0;
-if(country==='china'){const high=c>p.threshold;vehicle=c*r;expenses=(high?p.expensesHigh:p.expensesLow)*r;shipping=high?p.shippingHigh:p.shippingLow;}
+if(country==='china'){const high=c>p.threshold,m=1+p.conversion/100;vehicle=c*r*m;expenses=(high?p.expensesHigh:p.expensesLow)*r*m;shipping=high?p.shippingHigh:p.shippingLow;}
 else if(country==='japan'){vehicle=c*r;expenses=(s?p.japanSanction:p.japanStandard)*r;shipping=(s?(vehicleType==='truck'?p.freightTruck:p.freightCar):p.freightStandard)*usd;sanctionCost=s?vehicle*p.imperialTax/100:0;chinaExpense=s?p.chinaExpense*cny:0;russiaExpense=p.russiaExpense;}
 else{vehicle=c/r;expenses=p.expenses/r;shipping=p.shipping;}
 const transport=a?p.carrier:0;return{r,c,d,f,s,a,vehicle,expenses,shipping,sanctionCost,chinaExpense,russiaExpense,usd,cny,vehicleType,transport,total:vehicle+expenses+shipping+d+f+sanctionCost+chinaExpense+russiaExpense+transport};}
