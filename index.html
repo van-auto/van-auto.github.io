@@ -94,7 +94,7 @@ japan:{japanStandard:140000,japanSanction:250000,imperialTax:10,chinaExpense:250
 korea:{expenses:3650000,shipping:160000,carrier:190000}};
 const formulaOptions={
 china:[['conversion','Конвертация','%'],['threshold','Граница стоимости авто','¥'],['expensesLow','Расход по Китаю для авто < 100 000 ¥',''],['expensesHigh','Расход по Китаю для авто > 100 000 ¥',''],['shippingLow','Расход по РФ для авто < 100 000 ¥',''],['shippingHigh','Расход по РФ для авто > 100 000 ¥',''],['carrier','Автовоз','₽']],
-japan:[['japanStandard','Расход Япония (не санкция)','¥'],['japanSanction','Расход Япония (санкция)','¥'],['imperialTax','Имперский налог от цены авто','%'],['chinaExpense','Расход Китай (санкция)','CNY'],['russiaExpense','Расходы в РФ','₽'],['freightStandard','Фрахт (не санкция)','$'],['freightCar','Фрахт (санкция, легковой)','$'],['freightTruck','Фрахт (санкция, грузовой)','$'],['carrier','Автовоз','₽']],
+japan:[['japanStandard','Расход Япония (не санкция)','JPY'],['japanSanction','Расход Япония (санкция)','JPY'],['imperialTax','Имперский налог от цены авто','%'],['chinaExpense','Расход Китай (санкция)','CNY'],['russiaExpense','Расходы в РФ','₽'],['freightStandard','Фрахт (не санкция)','$'],['freightCar','Фрахт (санкция, легковой)','$'],['freightTruck','Фрахт (санкция, грузовой)','$'],['carrier','Автовоз','₽']],
 korea:[['expenses','Расходы в Корее','₩'],['shipping','Расходы в РФ','₽'],['carrier','Автовоз','₽']]};
 function labelDefaults(country){return {rate:config[country].rateLabel,car:'Стоимость автомобиля',customs:'Таможенные платежи',fee:'Интерес',carrier:'Автовоз',sanction:'Санкция',vehicle:'Авто',expenses:config[country].expense,shipping:country==='japan'?'Фрахт':'Расходы в РФ',duty:'Таможня',total:'Итоговая стоимость',...(country==='japan'?{usd:'Курс доллара',cny:'Курс юаня',type:'Тип автомобиля',imperialTax:'Имперский налог',chinaExpense:'Расходы в Китае',russiaExpense:'Расходы в РФ'}:{})};}
 const settingsKey='van-auto-settings-v1';
@@ -112,6 +112,10 @@ localStorage.setItem(settingsKey,JSON.stringify(settings));localStorage.setItem(
 try{if(!localStorage.getItem('van-auto-china-shipping-v1')){
 const n=settings.china?.numbers;if(n&&n.shippingLow===233000)n.shippingLow=223000;
 localStorage.setItem(settingsKey,JSON.stringify(settings));localStorage.setItem('van-auto-china-shipping-v1','1');
+}}catch(e){}
+try{if(!localStorage.getItem('van-auto-japan-expenses-v2')){
+const n=settings.japan?.numbers;if(n&&n.japanStandard===145000)n.japanStandard=140000;
+localStorage.setItem(settingsKey,JSON.stringify(settings));localStorage.setItem('van-auto-japan-expenses-v2','1');
 }}catch(e){}
 function getSettings(country){
 const labels=labelDefaults(country),numbers={...formulaDefaults[country]},stored=settings[country]||{};
